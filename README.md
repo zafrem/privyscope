@@ -5,6 +5,8 @@
 
 🌐 **[Showcase & Interactive Docs](https://privyscope.codeforlife.dev/)**
 
+**Version 0.2.0.** Language packs require `privyscope>=0.2.0`.
+
 This package contains the engine (a two-stage hybrid pipeline: a regex filter plus
 an optional ONNX BIOES/Viterbi NER stage), the `privyscope` console command, and the
 plugin machinery that discovers installed **language packs**. It ships **no language
@@ -200,7 +202,7 @@ LANG = LanguagePlugin(
 ```toml
 # pyproject.toml
 [project]
-dependencies = ["privyscope>=0.1.0"]
+dependencies = ["privyscope>=0.2.0"]
 
 [project.entry-points."privyscope.languages"]
 xx = "privyscope_xx:LANG"
