@@ -122,6 +122,32 @@ auto.redact("홍길동 010-1234-5678")        # Korean engine
 See [`docs/`](../docs) (in the repo) for the CLI reference, offline usage, the
 output schema, fine-tuning, and the **multilingual use-case guide**.
 
+## Optional LLM stages
+
+Two optional stages can double-check detections after the regex and model stages merge. Neither generates
+text, and a stage that fails is skipped, so it never removes detections.
+
+- `llm-local` (`privyscope-llm-local`): a model you run yourself (Ollama, vLLM, LM Studio, llama.cpp).
+- `llm-api` (`privyscope-llm-api`): an online LLM API (OpenAI, Gemini or Claude). The API key is stored
+  encrypted (OS credential store, else an encrypted vault file), never in a config file or environment variable.
+
+```bash
+privyscope stages list                       # known stages, whether installed, where config comes from
+privyscope stages install llm-local          # pip install privyscope-llm-local
+privyscope stages configure llm-local base_url=http://localhost:11434 model=qwen3.5:9b provider=ollama
+privyscope stages configure llm-local --show
+privyscope stages configure llm-api provider=claude model=<model id> consent=true
+privyscope stages key llm-api set claude     # hidden prompt; stored encrypted, never in a file or env var
+privyscope redact --no-stages "..."          # skip installed stages for one run
+```
+
+`configure` writes `KEY=VALUE` options (parsed as YAML) to `~/.config/privyscope/stages/<name>.yaml`
+(`$PRIVYSCOPE_HOME` overrides the directory). The core passes that file to the stage through the stage's own
+config variable (`PRIVYSCOPE_LOCAL_LLM_CONFIG`, `PRIVYSCOPE_LLM_API_CONFIG`); a variable you set yourself wins.
+Option names are the stage's own, see its README. In Python, `Privyscope.from_pretrained(stages=[...])` uses
+exactly those stages and `stages=[]` disables them. A stage is any object with
+`refine(text, spans, regex_spans)`, registered under the `privyscope.stages` entry-point group.
+
 ## Stage 1: the regex filter
 
 Stage-1 rules are compiled from the

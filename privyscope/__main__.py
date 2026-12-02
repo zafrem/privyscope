@@ -1,4 +1,4 @@
-"""Unified CLI entrypoint: ``privyscope redact | eval | train`` (SRS FR-2.1)."""
+"""Unified CLI entrypoint: ``privyscope redact | eval | train | stages`` (SRS FR-2.1)."""
 from __future__ import annotations
 
 import sys
@@ -48,6 +48,7 @@ def _build_engine(args):
     regex_only = getattr(args, "regex_only", False)
     providers = _PROVIDERS.get(getattr(args, "device", "cpu"), None)
     lang = getattr(args, "lang", None)
+    stages = [] if getattr(args, "no_stages", False) else None
 
     if lang is None and len(installed_languages()) > 1:
         return AutoPrivyscope(
@@ -55,6 +56,7 @@ def _build_engine(args):
             cache_dir=cache_dir,
             providers=providers,
             regex_only=regex_only,
+            stages=stages,
         )
     return Privyscope.from_pretrained(
         operating_point=operating_point,
@@ -63,6 +65,7 @@ def _build_engine(args):
         revision=getattr(args, "revision", None),
         regex_only=regex_only,
         providers=providers,
+        stages=stages,
     )
 
 
@@ -117,12 +120,19 @@ def _cmd_train(args) -> int:
     return 0
 
 
+def _cmd_stages(args) -> int:
+    from ._cli.stages import run
+
+    return run(args)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     return {
         "redact": _cmd_redact,
         "eval": _cmd_eval,
         "train": _cmd_train,
+        "stages": _cmd_stages,
     }[args.command](args)
 
 

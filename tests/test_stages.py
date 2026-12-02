@@ -1,0 +1,111 @@
+"""Refinement-stage hook and the ``privyscope stages`` command."""
+import pytest
+
+from privyscope.__main__ import main
+from privyscope._api import Privyscope
+from privyscope._core import stages as st
+from privyscope._core.bioes import Span
+from privyscope._core.regex_filter import RegexFilter
+
+TEXT = "mail a@b.com now"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRIVYSCOPE_HOME", str(tmp_path))
+    for ks in st.KNOWN_STAGES.values():
+        monkeypatch.delenv(ks.config_env, raising=False)
+    return tmp_path
+
+
+class Drop:
+    def refine(self, text, spans, regex_spans):
+        return []
+
+
+class Boom:
+    def refine(self, text, spans, regex_spans):
+        raise RuntimeError("server down")
+
+
+def engine(fixture_rules, stages):
+    return Privyscope(RegexFilter.from_yaml(fixture_rules), stages=stages)
+
+
+def test_stage_refines_merged_spans(fixture_rules):
+    assert engine(fixture_rules, []).redact(TEXT).detected_spans
+    assert engine(fixture_rules, [Drop()]).redact(TEXT).detected_spans == []
+
+
+def test_failing_stage_keeps_detections(fixture_rules):
+    assert engine(fixture_rules, [Boom()]).redact(TEXT).detected_spans
+
+
+def test_stages_run_in_order_and_get_regex_spans(fixture_rules):
+    seen = []
+
+    class Spy:
+        def refine(self, text, spans, regex_spans):
+            seen.append((list(spans), list(regex_spans)))
+            return [Span("PER", 0, 4)]
+
+    out = engine(fixture_rules, [Spy(), Spy()]).redact(TEXT)
+    assert [d.label for d in out.detected_spans] == ["PER"]
+    assert seen[0][0] == seen[0][1] and seen[1][0] == [Span("PER", 0, 4)]
+
+
+def test_none_uses_installed_stages_and_empty_list_disables(fixture_rules, monkeypatch):
+    monkeypatch.setattr(st, "installed_stages", lambda: {"x": Drop()})
+    assert engine(fixture_rules, None).redact(TEXT).detected_spans == []
+    assert engine(fixture_rules, []).redact(TEXT).detected_spans
+
+
+def test_user_config_roundtrip_and_env_wins(home, monkeypatch):
+    st.write_user_config("llm-local", {"model": "m", "concurrency": 2})
+    assert st.read_user_config("llm-local") == {"model": "m", "concurrency": 2}
+    ks = st.known("llm-local")
+    st.apply_user_config()
+    assert st.os.environ[ks.config_env].endswith("llm-local.yaml")
+    monkeypatch.setenv(ks.config_env, "/explicit.yaml")
+    st.apply_user_config()
+    assert st.os.environ[ks.config_env] == "/explicit.yaml"
+
+
+def test_unknown_stage_rejected(home):
+    with pytest.raises(ValueError):
+        st.known("nope")
+    assert main(["stages", "configure", "nope", "a=1"]) == 2
+
+
+def test_cli_configure_parses_yaml_values_and_unset(home, capsys):
+    assert main(["stages", "configure", "llm-local", "base_url=http://h:1", "concurrency=4",
+                 "skip_verified=false", "model=qwen3.5:9b"]) == 0
+    assert st.read_user_config("llm-local") == {
+        "base_url": "http://h:1", "concurrency": 4, "skip_verified": False, "model": "qwen3.5:9b"}
+    assert main(["stages", "configure", "llm-local", "--unset", "concurrency"]) == 0
+    assert "concurrency" not in st.read_user_config("llm-local")
+    assert main(["stages", "configure", "llm-local", "--show"]) == 0
+    assert "qwen3.5:9b" in capsys.readouterr().out
+    assert main(["stages", "configure", "llm-local", "oops"]) == 2
+
+
+def test_cli_list_shows_known_stages(home, capsys, monkeypatch):
+    monkeypatch.setattr(st, "installed_stages", lambda: {"llm-local": Drop()})
+    assert main(["stages", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "llm-local" in out and "llm-api" in out and "yes" in out and "no" in out
+
+
+def test_cli_install_dry_run_builds_pip_command(home, capsys):
+    assert main(["stages", "install", "llm-api", "--dry-run"]) == 0
+    assert "pip install privyscope-llm-api" in capsys.readouterr().err
+    assert main(["stages", "install", "llm-local", "--dry-run", "--source", "git+https://x/y"]) == 0
+    assert "git+https://x/y" in capsys.readouterr().err
+
+
+def test_key_command_delegates_to_the_stage_module_without_putting_a_key_in_argv(home, monkeypatch):
+    calls = []
+    monkeypatch.setattr("privyscope._cli.stages.subprocess.call", lambda cmd: calls.append(cmd) or 0)
+    assert main(["stages", "key", "llm-api", "set", "claude", "--backend", "file"]) == 0
+    assert calls[0][1:] == ["-m", "privyscope_llm_api", "key", "set", "claude", "--backend", "file"]
+    assert main(["stages", "key", "llm-local", "list"]) == 2          # llm-local holds no key

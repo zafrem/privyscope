@@ -42,6 +42,7 @@ from ._core.pipeline import (
 from ._core.plugins import LanguagePlugin, installed_languages, resolve_plugin
 from ._core.regex_filter import RegexFilter
 from ._core.schema import RedactionResult
+from ._core.stages import apply_stages, resolve_stages
 from ._core.transitions import CATEGORIES, resolve_operating_point
 
 OperatingPoint = Union[str, Sequence[float], dict, None]
@@ -66,6 +67,7 @@ class Privyscope:
         stopwords: Optional[Iterable[str]] = None,
         span_trims: Optional[Iterable[SpanTrim]] = None,
         ner_precedence: Optional[Iterable[NerPrecedence]] = None,
+        stages: Optional[Sequence] = None,
     ) -> None:
         self._regex = regex_filter
         self._runtime = runtime
@@ -73,6 +75,8 @@ class Privyscope:
         self._stopwords = frozenset(stopwords) if stopwords else frozenset()
         self._span_trims = tuple(span_trims) if span_trims else ()
         self._ner_precedence = tuple(ner_precedence) if ner_precedence else ()
+        # None -> every installed ``privyscope.stages`` plugin; an explicit list (even []) is exact.
+        self._stages = resolve_stages(stages)
 
     # -- construction -------------------------------------------------------
     @classmethod
@@ -87,6 +91,7 @@ class Privyscope:
         regex_rules: Optional[str] = None,
         providers: Optional[Sequence[str]] = None,
         regex_only: bool = False,
+        stages: Optional[Sequence] = None,
     ) -> "Privyscope":
         """Load the engine for one language, fetching ONNX weights on first use.
 
@@ -94,6 +99,8 @@ class Privyscope:
         plugin is used (raises if several are installed — pass ``lang`` or use
         :meth:`auto`). Pass ``regex_only=True`` to skip the NER stage (no weights
         required). ``cache_dir`` pointing at a local bundle enables offline use.
+        ``stages`` are refinement stages run after the merge; ``None`` uses every installed
+        ``privyscope.stages`` plugin (``privyscope stages list``), ``[]`` disables them.
         ``operating_point=None`` uses the pack's preferred preset (``default_operating_point``
         in its ``entity_config.yaml``), else ``balanced``; an explicit value always wins.
         """
@@ -116,7 +123,7 @@ class Privyscope:
             stopwords = plugin.stopwords()  # denylist only matters for NER spans
             span_trims = plugin.span_trims()  # so does token-fused-particle trimming
             ner_precedence = plugin.ner_precedence()  # and context-decided labels (BANK vs ID_NUM)
-        return cls(regex, runtime, operating_point, stopwords, span_trims, ner_precedence)
+        return cls(regex, runtime, operating_point, stopwords, span_trims, ner_precedence, stages)
 
     @classmethod
     def regex_only(
@@ -133,6 +140,7 @@ class Privyscope:
         cache_dir: Optional[str] = None,
         providers: Optional[Sequence[str]] = None,
         regex_only: bool = False,
+        stages: Optional[Sequence] = None,
     ) -> "AutoPrivyscope":
         """Return a dispatcher that routes each text to its language engine.
 
@@ -144,6 +152,7 @@ class Privyscope:
             cache_dir=cache_dir,
             providers=providers,
             regex_only=regex_only,
+            stages=stages,
         )
 
     # -- inference ----------------------------------------------------------
@@ -172,6 +181,8 @@ class Privyscope:
             ner_spans = trim_trailing(ner_spans, text, self._span_trims)
         regex_spans = apply_ner_precedence(regex_spans, ner_spans, self._ner_precedence)
         merged = merge_union(regex_spans, ner_spans)
+        if self._stages:
+            merged = apply_stages(self._stages, text, merged, regex_spans)
         return assemble(text, merged, output_mode, entity_types, mismatch)
 
     def batch_redact(
@@ -209,6 +220,7 @@ class AutoPrivyscope:
         cache_dir: Optional[str],
         providers: Optional[Sequence[str]],
         regex_only: bool,
+        stages: Optional[Sequence] = None,
     ) -> None:
         self._available = sorted(installed_languages())
         if not self._available:
@@ -221,6 +233,7 @@ class AutoPrivyscope:
             cache_dir=cache_dir,
             providers=providers,
             regex_only=regex_only,
+            stages=stages,
         )
         self._regex_only = regex_only
         self._engines: Dict[str, Privyscope] = {}

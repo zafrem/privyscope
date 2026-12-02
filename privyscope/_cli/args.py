@@ -29,7 +29,7 @@ def _add_lang(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="privyscope",
-        description="privyscope — multilingual PII detection & masking (redact / eval / train)",
+        description="privyscope — multilingual PII detection & masking (redact / eval / train / stages)",
         epilog=(
             "Each command has its own options — see `privyscope <command> -h`.\n"
             "Common redact options:\n"
@@ -64,6 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--cache-dir", help="local weight bundle directory (offline)")
     r.add_argument("--revision", help="pin a HF Hub weight revision")
     r.add_argument("--json", action="store_true", help="force JSON output")
+    r.add_argument("--no-stages", action="store_true", help="skip installed refinement stages (llm-local, llm-api)")
 
     # -- eval ---------------------------------------------------------------
     e = sub.add_parser("eval", help="evaluate against a labelled JSONL dataset")
@@ -74,6 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--regex-only", action="store_true")
     e.add_argument("--cache-dir")
     e.add_argument("--limit", type=int, default=None)
+    e.add_argument("--no-stages", action="store_true", help="skip installed refinement stages")
 
     # -- train --------------------------------------------------------------
     t = sub.add_parser("train", help="fine-tune the NER model on custom JSONL")
@@ -86,4 +88,45 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--epochs", type=int, default=3)
     t.add_argument("--batch-size", type=int, default=16)
     t.add_argument("--learning-rate", type=float, default=3e-5)
+
+    # -- stages -------------------------------------------------------------
+    st = sub.add_parser(
+        "stages",
+        help="list, install and configure optional refinement stages (llm-local, llm-api)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  privyscope stages list\n"
+            "  privyscope stages install llm-local\n"
+            "  privyscope stages configure llm-local base_url=http://localhost:11434 \\\n"
+            "      model=qwen3.5:9b provider=ollama\n"
+            "  privyscope stages configure llm-local --show\n"
+            "  privyscope stages configure llm-api provider=claude model=<model id> consent=true\n"
+            "  privyscope stages key llm-api set claude        # hidden prompt; stored encrypted\n"
+        ),
+    )
+    ssub = st.add_subparsers(dest="stages_command", required=True)
+    ssub.add_parser("list", help="show known stages, whether installed, and where config comes from")
+    si = ssub.add_parser("install", help="pip install a stage into the current environment")
+    si.add_argument("name", help="llm-local | llm-api")
+    si.add_argument("--source", help="pip requirement to install instead of the PyPI name, "
+                    "e.g. git+https://github.com/zafrem/privyscope-llm-local")
+    si.add_argument("--upgrade", action="store_true")
+    si.add_argument("--dry-run", action="store_true", help="print the pip command and stop")
+    sc = ssub.add_parser("configure", help="write KEY=VALUE options to the stage's user config file")
+    sc.add_argument("name", help="llm-local | llm-api")
+    sc.add_argument("options", nargs="*", metavar="KEY=VALUE", help="values are parsed as YAML (numbers, true/false)")
+    sc.add_argument("--unset", action="append", default=[], metavar="KEY", help="remove an option")
+    sc.add_argument("--show", action="store_true", help="print the current config and stop")
+    sc.add_argument("--path", action="store_true", help="print the config file path and stop")
+    sk = ssub.add_parser(
+        "key", help="store a stage's API key encrypted (llm-api): set | delete | list | backend",
+        description="Keys are read from a hidden prompt, never from arguments, and stored in the OS "
+                    "credential store or an encrypted vault file. They are never written to config files.",
+    )
+    sk.add_argument("name", help="llm-api")
+    sk.add_argument("action", choices=["set", "delete", "list", "backend"])
+    sk.add_argument("key_name", nargs="?", help="name of the key, e.g. openai or work-claude")
+    sk.add_argument("--stdin", action="store_true", help="read the key from one line of stdin (set)")
+    sk.add_argument("--backend", choices=["keyring", "file"], help="force a credential backend")
     return p
