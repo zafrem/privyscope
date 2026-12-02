@@ -124,6 +124,14 @@ output schema, fine-tuning, and the **multilingual use-case guide**.
 
 ## Optional LLM stages
 
+The optional LLM check is the last step of the pipeline: it runs after the regex and model results are
+merged, reviews only the spans the tagging model found, and drops the ones the LLM says are wrong. With no
+LLM stage installed it does not run.
+
+![The privyscope pipeline, with the optional LLM check after the merge](images/pipeline.svg)
+
+![How the LLM check works: llm-local stays on your machine, llm-api sends text to an online provider](images/llm-stages.svg)
+
 Two optional stages can double-check detections after the regex and model stages merge. Neither generates
 text, and a stage that fails is skipped, so it never removes detections.
 

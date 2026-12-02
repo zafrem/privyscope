@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 28 1000 214" role="img" aria-labelledby="t d">
+  <title id="t">The privyscope pipeline</title><desc id="d">Input text goes to a regex filter and a tagging model in parallel. Both feed a union merge. An optional LLM check from llm-local or llm-api then reviews the merged spans before the masked text is produced; without one it is skipped.</desc>
+  <style>
+    svg{color:#4b586b;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+    .p-box rect{fill:#f4f7fa;stroke:#111b2e;stroke-width:1.4}
+    .p-box.out rect{fill:#dcefef;stroke:#0d6670}
+    .p-box.opt rect{stroke-dasharray:6 4}
+    .p-box.warn rect{stroke:#eb6834}
+    .p-box.local rect{stroke:#0d6670}
+    .p-box text{fill:#111b2e;font-size:15px;font-weight:600}
+    .p-box text.sub,text.sub{fill:#4b586b;font-size:12.5px;font-weight:400}
+    .n{font:700 13px ui-monospace,Menlo,monospace;fill:#0d6670}
+    .tag{font-size:12.5px;font-weight:600}.tag.ok{fill:#0d6670}.tag.bad{fill:#c0392b}
+    @media (prefers-color-scheme:dark){svg{color:#a3aec2}.p-box rect{fill:#121a2d;stroke:#e6ebf5}
+      .p-box.out rect{fill:#17383d;stroke:#6fd3d9}.p-box.warn rect{stroke:#d95926}.p-box.local rect{stroke:#6fd3d9}
+      .p-box text{fill:#e6ebf5}.p-box text.sub,text.sub{fill:#a3aec2}.n{fill:#6fd3d9}.tag.ok{fill:#6fd3d9}.tag.bad{fill:#ff8a7a}}
+  </style>
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+  <g class="p-lines" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#arr)">
+        <path d="M130 125 H168 V70 H198"/>
+        <path d="M130 125 H168 V180 H198"/>
+        <path d="M388 70 H440 V117 H470"/>
+        <path d="M388 180 H440 V133 H470"/>
+        <path d="M590 125 H640"/>
+        <path d="M840 125 H866"/>
+        <path d="M530 155 V222 H931 V155" stroke-dasharray="5 4"/>
+      </g>
+      <g class="p-box"><rect x="10" y="95" width="120" height="60" rx="3"/><text x="70" y="121" text-anchor="middle">Input</text><text x="70" y="140" text-anchor="middle" class="sub">text</text></g>
+      <g class="p-box"><rect x="198" y="40" width="190" height="60" rx="3"/><text x="293" y="66" text-anchor="middle"><tspan class="n">1</tspan> <tspan>Regex filter</tspan></text><text x="293" y="85" text-anchor="middle" class="sub">with checksum verifiers</text></g>
+      <g class="p-box"><rect x="198" y="150" width="190" height="60" rx="3"/><text x="293" y="176" text-anchor="middle"><tspan class="n">2</tspan> <tspan>ONNX tagger</tspan></text><text x="293" y="195" text-anchor="middle" class="sub">BIOES tags, Viterbi decode</text></g>
+      <g class="p-box"><rect x="470" y="95" width="120" height="60" rx="3"/><text x="530" y="121" text-anchor="middle"><tspan class="n">3</tspan> <tspan>Union</tspan></text><text x="530" y="140" text-anchor="middle" class="sub">merge spans</text></g>
+      <g class="p-box opt"><rect x="640" y="95" width="200" height="60" rx="3"/><text x="740" y="121" text-anchor="middle"><tspan class="n">4</tspan> <tspan>LLM check</tspan></text><text x="740" y="140" text-anchor="middle" class="sub">optional: llm-local or llm-api</text></g>
+      <g class="p-box out"><rect x="866" y="95" width="130" height="60" rx="3"/><text x="931" y="121" text-anchor="middle">Masked text</text><text x="931" y="140" text-anchor="middle" class="sub">+ labelled spans</text></g>
+      <text x="730" y="215" text-anchor="middle" class="sub">skipped when no LLM stage is installed</text>
+</svg>
