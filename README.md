@@ -156,6 +156,11 @@ privyscope redact --no-stages "..."          # skip installed stages for one run
 written): the key goes in through `stages key llm-api set`. `llm-local`'s optional `api_key` (a bearer token for
 a server you run) is still accepted.
 
+The encrypted-vault fallback (`--backend file`, used where there is no OS keychain) asks for its passphrase in the
+terminal. With no terminal (a server, CI) it reads `PRIVYSCOPE_VAULT_PASSPHRASE`. That variable holds the
+passphrase, **not** the API key, but anyone who can read it can open the vault, so prefer the OS keychain where
+you have one.
+
 `configure` writes `KEY=VALUE` options (parsed as YAML) to `~/.config/privyscope/stages/<name>.yaml`
 (`$PRIVYSCOPE_HOME` overrides the directory). The core passes that file to the stage through the stage's own
 config variable (`PRIVYSCOPE_LOCAL_LLM_CONFIG`, `PRIVYSCOPE_LLM_API_CONFIG`); a variable you set yourself wins.
