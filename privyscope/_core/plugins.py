@@ -170,6 +170,14 @@ def installed_languages() -> Dict[str, LanguagePlugin]:
     return found
 
 
+class PluginError(ValueError):
+    """No usable language plugin (none installed, unknown code, or ambiguous).
+
+    A ``ValueError`` subclass, so library callers catching ``ValueError`` keep working; the
+    CLI catches this one type to print a one-line message instead of a traceback.
+    """
+
+
 def get_plugin(code: str) -> LanguagePlugin:
     """Return the plugin registered for ``code`` or raise a helpful error."""
     langs = installed_languages()
@@ -177,7 +185,7 @@ def get_plugin(code: str) -> LanguagePlugin:
         return langs[code]
     except KeyError:
         avail = ", ".join(sorted(langs)) or "(none installed)"
-        raise ValueError(
+        raise PluginError(
             f"no privyscope language plugin for {code!r}; installed: {avail}. "
             f"Install one, e.g. pip install privyscope-{code}"
         ) from None
@@ -194,14 +202,14 @@ def resolve_plugin(lang: str | None) -> LanguagePlugin:
         return get_plugin(lang)
     langs = installed_languages()
     if not langs:
-        raise ValueError(
+        raise PluginError(
             "no privyscope language plugin installed; install one, "
             "e.g. pip install privyscope-ko"
         )
     if len(langs) == 1:
         return next(iter(langs.values()))
     avail = ", ".join(sorted(langs))
-    raise ValueError(
+    raise PluginError(
         f"multiple language plugins installed ({avail}); pass lang=... (API) "
         f"or --lang (CLI) to choose, or use Privyscope.auto() for per-text routing"
     )

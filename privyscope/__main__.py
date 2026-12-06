@@ -7,7 +7,7 @@ from typing import List, Optional, Sequence
 from ._api import AutoPrivyscope, Privyscope
 from ._cli.args import build_parser
 from ._cli.render import print_result, supports_color
-from ._core.plugins import installed_languages, resolve_plugin
+from ._core.plugins import PluginError, installed_languages, resolve_plugin
 
 _PROVIDERS = {
     "cpu": ["CPUExecutionProvider"],
@@ -128,12 +128,17 @@ def _cmd_stages(args) -> int:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
-    return {
+    command = {
         "redact": _cmd_redact,
         "eval": _cmd_eval,
         "train": _cmd_train,
         "stages": _cmd_stages,
-    }[args.command](args)
+    }[args.command]
+    try:
+        return command(args)
+    except PluginError as exc:  # a usage problem, not a crash: no traceback
+        print(f"privyscope: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

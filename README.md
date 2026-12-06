@@ -151,6 +151,10 @@ privyscope stages key llm-api set claude     # hidden prompt; stored encrypted, 
 privyscope redact --no-stages "..."          # skip installed stages for one run
 ```
 
+`stages configure llm-api` refuses `api_key=`, `token=`, `secret=`, `password=` and `key=` (exit code 2, nothing is
+written): the key goes in through `stages key llm-api set`. `llm-local`'s optional `api_key` (a bearer token for
+a server you run) is still accepted.
+
 `configure` writes `KEY=VALUE` options (parsed as YAML) to `~/.config/privyscope/stages/<name>.yaml`
 (`$PRIVYSCOPE_HOME` overrides the directory). The core passes that file to the stage through the stage's own
 config variable (`PRIVYSCOPE_LOCAL_LLM_CONFIG`, `PRIVYSCOPE_LLM_API_CONFIG`); a variable you set yourself wins.

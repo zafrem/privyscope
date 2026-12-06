@@ -8,6 +8,26 @@ from typing import Dict
 from .._core import stages as st
 
 
+# Option names that would put a secret in an llm-api config file. The stage refuses them at load time;
+# refusing here too means the key is never written to disk in the first place.
+_SECRET_KEYS = {"apikey", "token", "secret", "password", "key"}
+
+
+def _check_no_secrets(options: Dict[str, object], stage: str) -> None:
+    """Refuse secret-like options for stages that keep their key in the encrypted store (llm-api).
+
+    llm-local is exempt: its optional ``api_key`` is for a bearer token on a server you run yourself.
+    """
+    if not st.known(stage).key_module:
+        return
+    bad = sorted(k for k in options if k.lower().replace("_", "").replace("-", "") in _SECRET_KEYS)
+    if bad:
+        raise ValueError(
+            f"{', '.join(bad)}: secrets are never stored in a config file. Store the key encrypted "
+            f"instead: privyscope stages key {stage} set <name>"
+        )
+
+
 def _parse_pairs(pairs) -> Dict[str, object]:
     import yaml
 
@@ -62,7 +82,9 @@ def _configure(args) -> int:
         print(yaml.safe_dump(data, allow_unicode=True, sort_keys=False).rstrip() or "{}")
         print(f"# {path}" + ("" if path.is_file() else " (not written yet)"), file=sys.stderr)
         return 0
-    data.update(_parse_pairs(args.options))
+    options = _parse_pairs(args.options)
+    _check_no_secrets(options, args.name)  # before anything is written; --unset stays allowed
+    data.update(options)
     for key in args.unset:
         data.pop(key, None)
     written = st.write_user_config(args.name, data)

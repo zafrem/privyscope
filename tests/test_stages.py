@@ -109,3 +109,33 @@ def test_key_command_delegates_to_the_stage_module_without_putting_a_key_in_argv
     assert main(["stages", "key", "llm-api", "set", "claude", "--backend", "file"]) == 0
     assert calls[0][1:] == ["-m", "privyscope_llm_api", "key", "set", "claude", "--backend", "file"]
     assert main(["stages", "key", "llm-local", "list"]) == 2          # llm-local holds no key
+
+
+@pytest.mark.parametrize("name", ["api_key", "API_KEY", "api-key", "token", "secret", "password", "key"])
+def test_cli_configure_refuses_secrets_and_writes_nothing(home, capsys, name):
+    assert main(["stages", "configure", "llm-api", "provider=claude", f"{name}=sk-FAKE-1234"]) == 2
+    err = capsys.readouterr().err
+    assert "never stored in a config file" in err and "stages key llm-api set" in err
+    assert "sk-FAKE-1234" not in err                       # the value is not echoed back
+    assert st.read_user_config("llm-api") == {}            # not even the other options were written
+    assert not st.stage_config_path("llm-api").exists()
+
+
+def test_cli_configure_still_allows_unset_of_a_stray_secret(home):
+    st.write_user_config("llm-api", {"provider": "claude", "api_key": "x"})  # e.g. from an older version
+    assert main(["stages", "configure", "llm-api", "--unset", "api_key"]) == 0
+    assert st.read_user_config("llm-api") == {"provider": "claude"}
+
+
+def test_cli_missing_language_plugin_is_a_one_line_error(home, capsys, monkeypatch):
+    monkeypatch.setattr("privyscope._core.plugins.installed_languages", lambda: {})
+    assert main(["redact", "--lang", "en", "--regex-only", "hi"]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("privyscope: no privyscope language plugin for 'en'")
+    assert "Traceback" not in err
+
+
+def test_cli_configure_allows_api_key_for_llm_local(home):
+    """llm-local's optional api_key is a bearer token for a server you run; only llm-api uses the vault."""
+    assert main(["stages", "configure", "llm-local", "base_url=http://h:1", "api_key=local-token"]) == 0
+    assert st.read_user_config("llm-local")["api_key"] == "local-token"
