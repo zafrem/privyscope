@@ -5,6 +5,10 @@
 
 🌐 **[Showcase & Interactive Docs](https://privyscope.codeforlife.dev/)**
 
+Built for Chinese, Japanese and Korean (CJK) text first, where words are not separated by spaces, particles attach
+directly to names, and Japanese mixes several scripts. Each language is a separate pack with its own model and rules;
+English is supported as one of the five.
+
 **Version 0.2.1.** Language packs (0.2.0; `privyscope-ja` 0.2.1, which now installs its MeCab tokenizer dependencies itself) require `privyscope>=0.2.0`; 0.2.1 only changes the CLI (`stages configure`
 refuses secrets for llm-api; a missing language pack gives a one-line error).
 
