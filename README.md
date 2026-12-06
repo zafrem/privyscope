@@ -5,7 +5,7 @@
 
 🌐 **[Showcase & Interactive Docs](https://privyscope.codeforlife.dev/)**
 
-**Version 0.2.1.** Language packs (0.2.0) require `privyscope>=0.2.0`; 0.2.1 only changes the CLI (`stages configure`
+**Version 0.2.1.** Language packs (0.2.0; `privyscope-ja` 0.2.1, which now installs its MeCab tokenizer dependencies itself) require `privyscope>=0.2.0`; 0.2.1 only changes the CLI (`stages configure`
 refuses secrets for llm-api; a missing language pack gives a one-line error).
 
 This package contains the engine (a two-stage hybrid pipeline: a regex filter plus
