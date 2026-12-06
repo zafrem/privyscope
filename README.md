@@ -5,7 +5,8 @@
 
 🌐 **[Showcase & Interactive Docs](https://privyscope.codeforlife.dev/)**
 
-**Version 0.2.0.** Language packs require `privyscope>=0.2.0`.
+**Version 0.2.1.** Language packs (0.2.0) require `privyscope>=0.2.0`; 0.2.1 only changes the CLI (`stages configure`
+refuses secrets for llm-api; a missing language pack gives a one-line error).
 
 This package contains the engine (a two-stage hybrid pipeline: a regex filter plus
 an optional ONNX BIOES/Viterbi NER stage), the `privyscope` console command, and the
