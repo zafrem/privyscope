@@ -9,8 +9,9 @@ Built for Chinese, Japanese and Korean (CJK) text first, where words are not sep
 directly to names, and Japanese mixes several scripts. Each language is a separate pack with its own model and rules;
 English is supported as one of the five.
 
-**Version 0.2.1.** Language packs (0.2.0; `privyscope-ja` 0.2.1, which now installs its MeCab tokenizer dependencies itself) require `privyscope>=0.2.0`; 0.2.1 only changes the CLI (`stages configure`
-refuses secrets for llm-api; a missing language pack gives a one-line error).
+**Version 0.2.2.** Fixes long input: earlier versions read only the first 256 tokens, so names and places after that
+were left unmasked. Adds the optional parallel stage mode. Upgrade with `pip install -U privyscope`. Language packs
+(0.2.0; `privyscope-ja` 0.2.1) require `privyscope>=0.2.0`.
 
 This package contains the engine (a two-stage hybrid pipeline: a regex filter plus
 an optional ONNX BIOES/Viterbi NER stage), the `privyscope` console command, and the

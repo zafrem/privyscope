@@ -1,8 +1,9 @@
 """Stage 2 — ONNX NER runtime (SRS §3.4, §8.1).
 
-Loads the INT8 ONNX graph + tokenizer + engine metadata, runs a single forward
-pass to obtain BIOES emissions, then constrained-Viterbi decodes them into
-character spans. No PyTorch at runtime (NFR / §2.4).
+Loads the INT8 ONNX graph + tokenizer + engine metadata, runs the model to obtain
+BIOES emissions, then constrained-Viterbi decodes them into character spans.
+Input longer than the model's ``max_length`` is read in overlapping windows, so no
+part of a text goes untagged. No PyTorch at runtime (NFR / §2.4).
 """
 from __future__ import annotations
 
@@ -69,6 +70,19 @@ def _reconstruct_offsets(text, tokenizer, input_ids) -> List[Tuple[int, int]]:
     return offsets
 
 
+def _windows(n: int, size: int, overlap: int) -> List[Tuple[int, int, int, int]]:
+    """Cover ``range(n)`` with windows of ``size``: ``(start, end, keep_from, keep_to)``.
+
+    Neighbours share at least ``overlap`` tokens and each token is kept from exactly one window,
+    the cut falling mid-overlap so that the kept token has context on both sides.
+    """
+    if n <= size:
+        return [(0, n, 0, n)]
+    starts = list(range(0, n - size, size - overlap)) + [n - size]
+    cuts = [0] + [(b + a + size) // 2 for a, b in zip(starts, starts[1:])] + [n]
+    return [(s, s + size, cuts[i], cuts[i + 1]) for i, s in enumerate(starts)]
+
+
 class NerRuntime:
     """ONNX-backed BIOES NER engine for one language."""
 
@@ -97,27 +111,35 @@ class NerRuntime:
         """Return (spans, decoded_mismatch) for one input string."""
         enc = self.tokenizer(
             text,
+            add_special_tokens=False,
             return_offsets_mapping=self.tokenizer.is_fast,
-            truncation=True,
-            max_length=self.max_length,
-            return_tensors="np",
+            verbose=False,  # longer than the model is expected; it is windowed below
         )
-        input_ids = enc["input_ids"][0]
-        emissions = self.session.run(
-            None,
-            {
-                "input_ids": enc["input_ids"].astype(np.int64),
-                "attention_mask": enc["attention_mask"].astype(np.int64),
-            },
-        )[0][0]  # [T, L]
-        path = viterbi_decode(emissions, self.labels, biases)
-        tags = [self.labels[i] for i in path]
+        ids = list(enc["input_ids"])
         if self.tokenizer.is_fast:  # fast tokenizers give exact char offsets
-            offset_pairs = [(int(s), int(e)) for s, e in enc["offset_mapping"][0]]
+            offsets = [(int(s), int(e)) for s, e in enc["offset_mapping"]]
         else:  # slow (ja MeCab): rebuild offsets so redact() works instead of crashing
-            offset_pairs = _reconstruct_offsets(text, self.tokenizer, input_ids.tolist())
-        spans = coalesce_adjacent(bioes_to_spans(tags, offset_pairs))
-        return spans, self._decode_mismatch(text, enc["input_ids"][0])
+            offsets = _reconstruct_offsets(text, self.tokenizer, ids)
+        # Decode once over the stitched emissions, so a span crossing a window cut stays whole.
+        path = viterbi_decode(self._emissions(ids), self.labels, biases)
+        tags = [self.labels[i] for i in path]
+        spans = coalesce_adjacent(bioes_to_spans(tags, [(0, 0), *offsets, (0, 0)]))
+        return spans, self._decode_mismatch(text, ids)
+
+    def _emissions(self, ids: List[int]) -> np.ndarray:
+        """``[len(ids) + 2, L]`` emissions (CLS, tokens, SEP), window by window."""
+        size = self.max_length - 2
+        cls, sep = self.tokenizer.cls_token_id, self.tokenizer.sep_token_id
+        parts = []
+        for start, end, keep_from, keep_to in _windows(len(ids), size, size // 4):
+            window = np.asarray([[cls, *ids[start:end], sep]], dtype=np.int64)
+            out = self.session.run(
+                None, {"input_ids": window, "attention_mask": np.ones_like(window)}
+            )[0][0]  # [T, L]
+            first = 0 if keep_from == 0 else 1 + keep_from - start
+            last = len(out) if keep_to == len(ids) else 1 + keep_to - start
+            parts.append(out[first:last])
+        return np.concatenate(parts)
 
     def _decode_mismatch(self, text: str, input_ids) -> bool:
         """True when the tokenizer cannot round-trip the input (FR-2.2).
