@@ -65,6 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--revision", help="pin a HF Hub weight revision")
     r.add_argument("--json", action="store_true", help="force JSON output")
     r.add_argument("--no-stages", action="store_true", help="skip installed refinement stages (llm-local, llm-api)")
+    r.add_argument("--stage-mode", choices=["serial", "parallel"], default=None,
+                   help="how stages combine: serial (default; any stage can remove a span) or parallel "
+                        "(all run at once; removed only if all reject)")
 
     # -- eval ---------------------------------------------------------------
     e = sub.add_parser("eval", help="evaluate against a labelled JSONL dataset")
@@ -76,6 +79,9 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--cache-dir")
     e.add_argument("--limit", type=int, default=None)
     e.add_argument("--no-stages", action="store_true", help="skip installed refinement stages")
+    e.add_argument("--stage-mode", choices=["serial", "parallel"], default=None,
+                   help="how stages combine: serial (default; any stage can remove a span) or parallel "
+                        "(all run at once; removed only if all reject)")
 
     # -- train --------------------------------------------------------------
     t = sub.add_parser("train", help="fine-tune the NER model on custom JSONL")

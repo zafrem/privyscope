@@ -139,3 +139,93 @@ def test_cli_configure_allows_api_key_for_llm_local(home):
     """llm-local's optional api_key is a bearer token for a server you run; only llm-api uses the vault."""
     assert main(["stages", "configure", "llm-local", "base_url=http://h:1", "api_key=local-token"]) == 0
     assert st.read_user_config("llm-local")["api_key"] == "local-token"
+
+
+# -- parallel mode ----------------------------------------------------------------
+class Reject:
+    """Removes the spans whose text is listed."""
+
+    def __init__(self, *words, relabel=None, add=()):
+        self.words, self.relabel, self.add, self.seen = words, relabel or {}, add, []
+
+    def refine(self, text, spans, regex_spans):
+        self.seen.append(list(spans))
+        out = [Span(self.relabel.get(text[s.start:s.end], s.label), s.start, s.end)
+               for s in spans if text[s.start:s.end] not in self.words]
+        return out + list(self.add)
+
+
+ABC = "aa bb cc"
+SPANS = [Span("PER", 0, 2), Span("LOC", 3, 5), Span("PER", 6, 8)]
+
+
+def _run(stages, mode="parallel"):
+    return st.apply_stages(stages, ABC, SPANS, [], mode)
+
+
+def test_parallel_removes_only_what_every_stage_rejects_serial_removes_either():
+    assert _run([Reject("aa", "bb"), Reject("bb", "cc")]) == [SPANS[0], SPANS[2]]
+    assert _run([Reject("aa", "bb"), Reject("bb", "cc")], "serial") == []
+
+
+def test_parallel_gives_every_stage_the_full_span_list():
+    a, b = Reject("aa"), Reject("bb")
+    _run([a, b])
+    assert a.seen == [SPANS] and b.seen == [SPANS]  # so llm-api can still mask all neighbours
+
+
+def test_parallel_failing_stage_removes_nothing():
+    class Boom:
+        def refine(self, *a):
+            raise RuntimeError("down")
+
+    assert _run([Boom(), Reject("aa", "bb", "cc")]) == SPANS
+
+
+def test_parallel_keeps_original_label_if_any_stage_does_else_takes_the_new_one():
+    assert _run([Reject(relabel={"aa": "LOC"}), Reject()])[0].label == "PER"
+    assert _run([Reject(relabel={"aa": "LOC"}), Reject(relabel={"aa": "LOC"})])[0].label == "LOC"
+
+
+def test_parallel_adds_new_spans_without_overlaps():
+    new, clash = Span("PER", 2, 3), Span("PER", 1, 4)
+    assert _run([Reject(add=(new,)), Reject(add=(clash,))]) == [SPANS[0], new, SPANS[1], SPANS[2]]
+
+
+def test_parallel_stages_run_at_the_same_time():
+    import threading
+
+    gate = threading.Barrier(2, timeout=5)
+
+    class Wait:
+        def refine(self, text, spans, regex_spans):
+            gate.wait()  # only passes if the other stage is running too
+            return []
+
+    assert _run([Wait(), Wait()]) == []
+
+
+def test_parallel_leaves_out_unconfigured_installed_stages(home, monkeypatch):
+    local, api = Reject("aa"), Reject()
+    monkeypatch.setattr(st, "installed_stages", lambda: {"llm-local": local, "llm-api": api})
+    monkeypatch.delenv("PRIVYSCOPE_LOCAL_LLM_URL", raising=False)
+    st.write_user_config("llm-local", {"base_url": "http://h:1"})
+    assert st.resolve_stages(None, "parallel") == (local,)
+    assert st.resolve_stages(None, "serial") == (local, api)
+
+
+def test_stage_mode_comes_from_argument_then_env(monkeypatch):
+    monkeypatch.delenv("PRIVYSCOPE_STAGE_MODE", raising=False)
+    assert st.resolve_mode(None) == "serial"
+    monkeypatch.setenv("PRIVYSCOPE_STAGE_MODE", "parallel")
+    assert st.resolve_mode(None) == "parallel" and st.resolve_mode("serial") == "serial"
+    with pytest.raises(ValueError):
+        st.resolve_mode("fast")
+
+
+def test_engine_and_cli_accept_stage_mode(fixture_rules):
+    from privyscope._cli.args import build_parser
+
+    eng = Privyscope(RegexFilter.from_yaml(fixture_rules), stages=[Reject(), Reject()], stage_mode="parallel")
+    assert eng.redact(TEXT).detected_spans
+    assert build_parser().parse_args(["redact", "--stage-mode", "parallel", "x"]).stage_mode == "parallel"

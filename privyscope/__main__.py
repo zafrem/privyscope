@@ -49,6 +49,7 @@ def _build_engine(args):
     providers = _PROVIDERS.get(getattr(args, "device", "cpu"), None)
     lang = getattr(args, "lang", None)
     stages = [] if getattr(args, "no_stages", False) else None
+    stage_mode = getattr(args, "stage_mode", None)
 
     if lang is None and len(installed_languages()) > 1:
         return AutoPrivyscope(
@@ -57,6 +58,7 @@ def _build_engine(args):
             providers=providers,
             regex_only=regex_only,
             stages=stages,
+            stage_mode=stage_mode,
         )
     return Privyscope.from_pretrained(
         operating_point=operating_point,
@@ -66,6 +68,7 @@ def _build_engine(args):
         regex_only=regex_only,
         providers=providers,
         stages=stages,
+        stage_mode=stage_mode,
     )
 
 

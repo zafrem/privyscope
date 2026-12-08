@@ -154,11 +154,19 @@ privyscope stages configure llm-local --show
 privyscope stages configure llm-api provider=claude model=<model id> consent=true
 privyscope stages key llm-api set claude     # hidden prompt; stored encrypted, never in a file or env var
 privyscope redact --no-stages "..."          # skip installed stages for one run
+privyscope redact --stage-mode parallel "..." # run the stages at once instead of one after another
 ```
 
 `stages configure llm-api` refuses `api_key=`, `token=`, `secret=`, `password=` and `key=` (exit code 2, nothing is
 written): the key goes in through `stages key llm-api set`. `llm-local`'s optional `api_key` (a bearer token for
 a server you run) is still accepted.
+
+**Serial or parallel.** With both stages configured, they run one after the other by default (`serial`): the second
+sees what the first left, so a detection is removed if **either** model rejects it. In `parallel` mode they get the
+same detections at the same time and one is removed only if **both** reject it, which masks more and takes as long
+as the slower model. Set it with `--stage-mode`, `Privyscope.from_pretrained(stage_mode="parallel")` or
+`PRIVYSCOPE_STAGE_MODE`. Parallel mode leaves out stages that are not configured. With `llm-api`, every candidate
+is sent to the provider in this mode.
 
 The encrypted-vault fallback (`--backend file`, used where there is no OS keychain) asks for its passphrase in the
 terminal. With no terminal (a server, CI) it reads `PRIVYSCOPE_VAULT_PASSPHRASE`. That variable holds the
