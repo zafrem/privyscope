@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "privyscope"
-version = "0.2.2"
+version = "0.3.0"
 description = "privyscope — multilingual PII detection & masking engine (ONNX, BIOES + Viterbi). Install a language pack, e.g. privyscope-ko."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -34,6 +34,8 @@ dependencies = [
 # Production inference needs no PyTorch (SRS §2.4). These extras are only for
 # user fine-tuning (FR-2.6) and local export.
 train = ["torch>=2.4", "datasets>=2.16"]
+# Tokenizer dependencies for packs installed with `privyscope install`.
+ja = ["fugashi>=1.3", "unidic-lite>=1.0.8"]
 dev = ["pytest>=7.0", "pytest-cov>=4.0"]
 
 # The console command lives ONLY in the core, so co-installed language packs

@@ -122,6 +122,8 @@ class Privyscope:
             from ._core.runtime import NerRuntime
 
             repo = repo_id or plugin.default_repo
+            if revision is None and repo == plugin.default_repo:
+                revision = plugin.revision  # a downloaded pack stays on the weights it was installed with
             bundle = resolve_weights(repo_id=repo, revision=revision, cache_dir=cache_dir)
             runtime = NerRuntime(bundle, providers=providers)
             stopwords = plugin.stopwords()  # denylist only matters for NER spans
@@ -233,7 +235,7 @@ class AutoPrivyscope:
         if not self._available:
             raise ValueError(
                 "no privyscope language plugin installed; install one, "
-                "e.g. pip install privyscope-ko"
+                "e.g. privyscope install ko or pip install privyscope-ko"
             )
         self._kwargs = dict(
             operating_point=operating_point,

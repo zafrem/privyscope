@@ -9,27 +9,32 @@ Built for Chinese, Japanese and Korean (CJK) text first, where words are not sep
 directly to names, and Japanese mixes several scripts. Each language is a separate pack with its own model and rules;
 English is supported as one of the five.
 
-**Version 0.2.2.** Fixes long input: earlier versions read only the first 256 tokens, so names and places after that
-were left unmasked. Adds the optional parallel stage mode. Upgrade with `pip install -U privyscope`. Language packs
-(0.2.0; `privyscope-ja` 0.2.1) require `privyscope>=0.2.0`.
+**Version 0.3.0.** Adds `privyscope install`, which downloads a language pack without a separate PyPI package. The
+pip language packs keep working. Upgrade with `pip install -U privyscope`.
 
 This package contains the engine (a two-stage hybrid pipeline: a regex filter plus
 an optional ONNX BIOES/Viterbi NER stage), the `privyscope` console command, and the
-plugin machinery that discovers installed **language packs**. It ships **no language
-data** on its own — install at least one language pack to do real work:
+code that loads **language packs**. It ships **no language data** on its own, so add at
+least one language:
 
 ```bash
-pip install privyscope         # Basic Package
+pip install privyscope
+privyscope install ko en                 # also: zh-Hans zh-Hant
 
-pip install privyscope-ko      # Korean   (pulls in this core automatically)
-pip install privyscope-en      # English
-pip install privyscope-ja      # Japanese
-pip install privyscope-zh-hans # Simplified Chinese
-pip install privyscope-zh-hant # Traditional Chinese
+pip install 'privyscope[ja]'             # Japanese needs a tokenizer first
+privyscope install ja
+
+privyscope languages                     # what is available, and from where
+privyscope uninstall ja                  # removes the pack and its model files
+privyscope install ko                    # run again to update to the latest pack
 ```
 
-Installing a language pack pulls in this core as a dependency, so you normally never
-`pip install privyscope` directly.
+`install` downloads the rules and the model from Hugging Face and records the exact revision, so later runs use the
+same files. The packs do not change until you run `install` again. `uninstall` leaves Python packages in place and
+prints the `pip uninstall` line for any that only that language needed.
+
+Installing with pip still works (`pip install privyscope-ko`, `-ja`, `-en`, `-zh-hans`, `-zh-hant`). If a language is
+installed both ways, the downloaded pack is used.
 
 ## Why privyscope?
 

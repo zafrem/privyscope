@@ -14,7 +14,7 @@ def _version_string() -> str:
     if langs:
         detail = ", ".join(f"{c} ({p.display_name})" for c, p in sorted(langs.items()))
     else:
-        detail = "none — install one, e.g. pip install privyscope-ko"
+        detail = "none — add one, e.g. privyscope install ko"
     return f"privyscope {__version__} (languages: {detail})"
 
 
@@ -94,6 +94,16 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--epochs", type=int, default=3)
     t.add_argument("--batch-size", type=int, default=16)
     t.add_argument("--learning-rate", type=float, default=3e-5)
+
+    # -- language packs -----------------------------------------------------
+    pi = sub.add_parser("install", help="download language packs, e.g. privyscope install ja zh-Hant")
+    pi.add_argument("codes", nargs="+", metavar="CODE", help="ko | ja | en | zh-Hans | zh-Hant")
+    pi.add_argument("--from", dest="source", metavar="DIR", help="read the pack files from a local directory")
+    pi.add_argument("--revision", help="a specific HF Hub revision")
+    pu = sub.add_parser("uninstall", help="remove downloaded language packs and their model files")
+    pu.add_argument("codes", nargs="+", metavar="CODE")
+    pu.add_argument("--keep-weights", action="store_true", help="leave the model files in the cache")
+    sub.add_parser("languages", help="show which languages are available and where they come from")
 
     # -- stages -------------------------------------------------------------
     st = sub.add_parser(

@@ -32,8 +32,12 @@ class LanguagePlugin:
     package: str                       # plugin import name, e.g. "privyscope_ko"
     scripts: Tuple[str, ...] = ()      # script hints for auto-detection
     default_base_model: str = ""       # base checkpoint for fine-tuning
+    data_dir: str = ""                 # set for downloaded packs (see packs.py); package is then ""
+    revision: Optional[str] = None     # weight revision a downloaded pack is pinned to
 
     def _resource(self, name: str) -> Path:
+        if self.data_dir:
+            return Path(self.data_dir) / name
         from importlib.resources import files
 
         return Path(str(files(self.package) / name))
@@ -152,9 +156,8 @@ def parse_span_trims(data: dict) -> Tuple[SpanTrim, ...]:
     return tuple(trims)
 
 
-@lru_cache(maxsize=1)
-def installed_languages() -> Dict[str, LanguagePlugin]:
-    """Discover every installed language plugin via entry points (cached)."""
+def entry_point_languages() -> Dict[str, LanguagePlugin]:
+    """pip-installed language plugins, discovered via entry points."""
     from importlib.metadata import entry_points
 
     try:  # Python 3.10+ selectable API
@@ -168,6 +171,14 @@ def installed_languages() -> Dict[str, LanguagePlugin]:
         if isinstance(plugin, LanguagePlugin):
             found[plugin.code] = plugin
     return found
+
+
+@lru_cache(maxsize=1)
+def installed_languages() -> Dict[str, LanguagePlugin]:
+    """pip plugins plus downloaded packs (cached); a downloaded pack wins for its language."""
+    from .packs import downloaded_languages
+
+    return {**entry_point_languages(), **downloaded_languages()}
 
 
 class PluginError(ValueError):
@@ -187,7 +198,7 @@ def get_plugin(code: str) -> LanguagePlugin:
         avail = ", ".join(sorted(langs)) or "(none installed)"
         raise PluginError(
             f"no privyscope language plugin for {code!r}; installed: {avail}. "
-            f"Install one, e.g. pip install privyscope-{code}"
+            f"Install one, e.g. privyscope install {code} or pip install privyscope-{code}"
         ) from None
 
 
@@ -204,7 +215,7 @@ def resolve_plugin(lang: str | None) -> LanguagePlugin:
     if not langs:
         raise PluginError(
             "no privyscope language plugin installed; install one, "
-            "e.g. pip install privyscope-ko"
+            "e.g. privyscope install ko or pip install privyscope-ko"
         )
     if len(langs) == 1:
         return next(iter(langs.values()))

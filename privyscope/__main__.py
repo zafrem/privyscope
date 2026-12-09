@@ -129,6 +129,12 @@ def _cmd_stages(args) -> int:
     return run(args)
 
 
+def _cmd_packs(args) -> int:
+    from ._cli.packs import run
+
+    return run(args)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     command = {
@@ -136,6 +142,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "eval": _cmd_eval,
         "train": _cmd_train,
         "stages": _cmd_stages,
+        "install": _cmd_packs,
+        "uninstall": _cmd_packs,
+        "languages": _cmd_packs,
     }[args.command]
     try:
         return command(args)

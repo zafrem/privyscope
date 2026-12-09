@@ -38,10 +38,21 @@ def resolve_weights(
 
     target = Path(cache_dir) if cache_dir is not None else DEFAULT_CACHE
     target.mkdir(parents=True, exist_ok=True)
-    path = snapshot_download(
+    options = dict(
         repo_id=repo_id,
         revision=revision,
         cache_dir=str(target),
         allow_patterns=["*.onnx", "*.json", "*.txt", "tokenizer*", "vocab*", "*.model", "spm*"],
     )
-    return Path(path)
+    if revision and _is_commit(revision):  # an exact commit cannot change: use the cache offline
+        try:
+            local = Path(snapshot_download(local_files_only=True, **options))
+            if (local / "privyscope_meta.json").exists():
+                return local
+        except (OSError, ValueError):
+            pass
+    return Path(snapshot_download(**options))
+
+
+def _is_commit(revision: str) -> bool:
+    return len(revision) == 40 and all(c in "0123456789abcdef" for c in revision)
