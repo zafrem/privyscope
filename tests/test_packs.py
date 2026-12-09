@@ -31,10 +31,10 @@ def make_pack(root, **overrides):
     source.mkdir(exist_ok=True)
     meta = {"schema_version": 1, "code": "ja", "display_name": "Japanese", "scripts": ["Hiragana"],
             "min_core": "0.1.0", **overrides}
-    (source / "pack.yaml").write_text(yaml.safe_dump(meta))
+    (source / "pack.yaml").write_text(yaml.safe_dump(meta), encoding="utf-8")
     (source / "regex_rules.yaml").write_text(
-        "rules:\n  - {id: t.phone, label: PHONE, pattern: '\\d{3}-\\d{4}', priority: 50}\n")
-    (source / "entity_config.yaml").write_text("stopwords: [さん]\n")
+        "rules:\n  - {id: t.phone, label: PHONE, pattern: '\\d{3}-\\d{4}', priority: 50}\n", encoding="utf-8")
+    (source / "entity_config.yaml").write_text("stopwords: [さん]\n", encoding="utf-8")
     return str(source)
 
 
