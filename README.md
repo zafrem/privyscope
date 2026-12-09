@@ -9,8 +9,10 @@ Built for Chinese, Japanese and Korean (CJK) text first, where words are not sep
 directly to names, and Japanese mixes several scripts. Each language is a separate pack with its own model and rules;
 English is supported as one of the five.
 
-**Version 0.3.0.** Adds `privyscope install`, which downloads a language pack without a separate PyPI package. The
-pip language packs keep working. Upgrade with `pip install -U privyscope`.
+**Version 0.3.1** fixes many missed names and places in text with several sentences: the model now also reads each
+sentence on its own and combines the results. **Upgrade** with `pip install -U privyscope`. It masks more, including
+more ordinary words by mistake, and long text takes longer. Version 0.3.0 added `privyscope install`, which downloads a
+language pack without a separate PyPI package; the pip language packs keep working.
 
 This package contains the engine (a two-stage hybrid pipeline: a regex filter plus
 an optional ONNX BIOES/Viterbi NER stage), the `privyscope` console command, and the

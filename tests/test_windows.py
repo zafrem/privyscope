@@ -2,7 +2,8 @@
 import numpy as np
 import pytest
 
-from privyscope._core.runtime import NerRuntime, _windows
+from privyscope._core.bioes import Span
+from privyscope._core.runtime import NerRuntime, _combine, _sentences, _windows
 
 LABELS = ["O", "B-PER", "I-PER", "E-PER", "S-PER"]
 CLS, SEP = 1, 2
@@ -70,3 +71,33 @@ def test_short_input_is_one_forward_pass():
     r = runtime()
     r.predict("hi Ann Lee", [0.0] * 6)
     assert r.session.lengths == [5]
+
+
+def test_sentences_split_without_breaking_addresses_or_numbers():
+    text = "Mail a.b@x.co now. Pi is 3.14!\n\n今日は。「はい。」次"
+    assert [text[a:b].strip() for a, b in _sentences(text)] == [
+        "Mail a.b@x.co now.", "Pi is 3.14!", "今日は。", "「はい。」", "次",
+    ]
+
+
+def test_combine_never_shrinks_either_reading():
+    got = _combine([Span("PER", 0, 3), Span("LOC", 2, 9), Span("PER", 12, 14), Span("PER", 12, 14)])
+    assert got == [Span("LOC", 0, 9), Span("PER", 12, 14)]
+
+
+class ShyTokenizer(Tokenizer):
+    """The name is only recognised when its sentence is read alone."""
+
+    def __call__(self, text, **kw):
+        enc = super().__call__(text, **kw)
+        if "x." in text and "Ann" in text:
+            enc["input_ids"] = [5] * len(enc["input_ids"])
+        return enc
+
+
+def test_name_missed_in_the_whole_text_is_found_in_its_sentence():
+    r = runtime(max_length=50)
+    r.tokenizer = ShyTokenizer()
+    text = "x x. Ann Lee here"
+    spans, _ = r.predict(text, [0.0] * 6)
+    assert [text[s.start:s.end] for s in spans] == ["Ann Lee"]

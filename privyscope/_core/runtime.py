@@ -3,12 +3,14 @@
 Loads the INT8 ONNX graph + tokenizer + engine metadata, runs the model to obtain
 BIOES emissions, then constrained-Viterbi decodes them into character spans.
 Input longer than the model's ``max_length`` is read in overlapping windows, so no
-part of a text goes untagged. No PyTorch at runtime (NFR / §2.4).
+part of a text goes untagged. Text with several sentences is read a second time, one
+sentence at a time, and the two results are combined. No PyTorch at runtime (NFR / §2.4).
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import unicodedata
 from pathlib import Path
 from typing import List, Sequence, Tuple
@@ -83,6 +85,36 @@ def _windows(n: int, size: int, overlap: int) -> List[Tuple[int, int, int, int]]
     return [(s, s + size, cuts[i], cuts[i + 1]) for i, s in enumerate(starts)]
 
 
+# CJK enders and newlines end a sentence anywhere; "." "!" "?" only before whitespace, so
+# that e-mail addresses, URLs and decimals stay in one piece.
+_SENTENCE_END = re.compile(r"(?:[。！？]+[」』”’）)]*|[.!?]+[\"'”’)\]]*(?=\s)|\n)")
+
+
+def _sentences(text: str) -> List[Tuple[int, int]]:
+    """``(start, end)`` of every non-blank sentence in ``text``."""
+    cuts = [0, *(m.end() for m in _SENTENCE_END.finditer(text)), len(text)]
+    return [(a, b) for a, b in zip(cuts, cuts[1:]) if text[a:b].strip()]
+
+
+def _combine(spans: Sequence[Span]) -> List[Span]:
+    """Union of two readings: overlapping spans become one, labelled like the longest.
+
+    Neither reading can shrink or remove what the other found.
+    """
+    out: List[Span] = []
+    longest = 0  # length of the span that gave out[-1] its label
+    for s in sorted(spans, key=lambda s: (s.start, s.end)):
+        if out and s.start < out[-1].end:
+            prev = out[-1]
+            label = s.label if s.end - s.start > longest else prev.label
+            longest = max(longest, s.end - s.start)
+            out[-1] = Span(label, prev.start, max(prev.end, s.end))
+        else:
+            out.append(s)
+            longest = s.end - s.start
+    return coalesce_adjacent(out)
+
+
 class NerRuntime:
     """ONNX-backed BIOES NER engine for one language."""
 
@@ -108,7 +140,22 @@ class NerRuntime:
         return list(ort.get_available_providers())
 
     def predict(self, text: str, biases: Sequence[float]) -> Tuple[List[Span], bool]:
-        """Return (spans, decoded_mismatch) for one input string."""
+        """Return (spans, decoded_mismatch) for one input string.
+
+        The models learned from single sentences and miss many names and places when
+        several arrive together, so each sentence is also read on its own.
+        """
+        spans, ids = self._read(text, biases)
+        parts = _sentences(text)
+        if len(parts) > 1:
+            for start, end in parts:
+                found, _ = self._read(text[start:end], biases)
+                spans += [Span(s.label, s.start + start, s.end + start) for s in found]
+            spans = _combine(spans)
+        return spans, self._decode_mismatch(text, ids)
+
+    def _read(self, text: str, biases: Sequence[float]) -> Tuple[List[Span], List[int]]:
+        """(spans, token ids) from one pass over ``text``."""
         enc = self.tokenizer(
             text,
             add_special_tokens=False,
@@ -124,7 +171,7 @@ class NerRuntime:
         path = viterbi_decode(self._emissions(ids), self.labels, biases)
         tags = [self.labels[i] for i in path]
         spans = coalesce_adjacent(bioes_to_spans(tags, [(0, 0), *offsets, (0, 0)]))
-        return spans, self._decode_mismatch(text, ids)
+        return spans, ids
 
     def _emissions(self, ids: List[int]) -> np.ndarray:
         """``[len(ids) + 2, L]`` emissions (CLS, tokens, SEP), window by window."""
