@@ -14,6 +14,8 @@ Public surface::
     auto   = Privyscope.auto()                        # route per text
 """
 from ._api import Privyscope
+from ._core.bioes import Span
+from ._core.ner import DEFAULT_LABEL_MAP, HuggingFaceNerBackend, NerBackend
 from ._core.schema import RedactionResult, DetectedSpan, SCHEMA_VERSION
 from ._core.plugins import LanguagePlugin, installed_languages
 
@@ -27,6 +29,10 @@ except (ImportError, PackageNotFoundError):  # source tree, not installed
 
 __all__ = [
     "Privyscope",
+    "Span",
+    "NerBackend",
+    "HuggingFaceNerBackend",
+    "DEFAULT_LABEL_MAP",
     "RedactionResult",
     "DetectedSpan",
     "SCHEMA_VERSION",

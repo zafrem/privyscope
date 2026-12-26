@@ -36,6 +36,34 @@ def _read_input(args) -> Optional[str]:
     return None
 
 
+def _parse_label_map(value: Optional[str]):
+    """Parse ``--ner-label-map`` from a JSON string or a JSON file path."""
+    if not value:
+        return None
+    import json
+    from pathlib import Path
+
+    path = Path(value)
+    raw = path.read_text(encoding="utf-8") if path.is_file() else value
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("--ner-label-map must be a JSON object mapping external labels to privyscope labels")
+    return data
+
+
+def _build_ner_arg(args):
+    """Build a pluggable NER backend when ``--ner-model`` is given, else None (built-in ONNX)."""
+    model = getattr(args, "ner_model", None)
+    if not model:
+        return None
+    from ._core.ner import HuggingFaceNerBackend
+
+    label_map = _parse_label_map(getattr(args, "ner_label_map", None))
+    device = getattr(args, "device", "cpu")
+    torch_device = "cuda" if device == "cuda" else "cpu"
+    return HuggingFaceNerBackend(model, label_map=label_map, device=torch_device)
+
+
 def _build_engine(args):
     """Build the inference engine for redact/eval.
 
@@ -48,6 +76,7 @@ def _build_engine(args):
     regex_only = getattr(args, "regex_only", False)
     providers = _PROVIDERS.get(getattr(args, "device", "cpu"), None)
     lang = getattr(args, "lang", None)
+    ner = _build_ner_arg(args)
     stages = [] if getattr(args, "no_stages", False) else None
     stage_mode = getattr(args, "stage_mode", None)
 
@@ -57,6 +86,7 @@ def _build_engine(args):
             cache_dir=cache_dir,
             providers=providers,
             regex_only=regex_only,
+            ner=ner,
             stages=stages,
             stage_mode=stage_mode,
         )
@@ -67,6 +97,7 @@ def _build_engine(args):
         revision=getattr(args, "revision", None),
         regex_only=regex_only,
         providers=providers,
+        ner=ner,
         stages=stages,
         stage_mode=stage_mode,
     )

@@ -25,11 +25,12 @@ from __future__ import annotations
 import os
 import threading
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Union
+from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Union
 
 from ._core.bioes import Span
 from ._core.detect import detect_language
 from ._core.download import resolve_weights
+from ._core.ner import call_ner_backend, resolve_ner_backend
 from ._core.pipeline import (
     NerPrecedence,
     SpanTrim,
@@ -93,6 +94,7 @@ class Privyscope:
         regex_rules: Optional[str] = None,
         providers: Optional[Sequence[str]] = None,
         regex_only: bool = False,
+        ner: Any = None,
         stages: Optional[Sequence] = None,
         stage_mode: Optional[str] = None,
     ) -> "Privyscope":
@@ -119,13 +121,16 @@ class Privyscope:
         span_trims: Optional[Iterable[SpanTrim]] = None
         ner_precedence: Optional[Iterable[NerPrecedence]] = None
         if not regex_only:
-            from ._core.runtime import NerRuntime
+            if ner is not None:
+                runtime = resolve_ner_backend(ner)
+            else:
+                from ._core.runtime import NerRuntime
 
-            repo = repo_id or plugin.default_repo
-            if revision is None and repo == plugin.default_repo:
-                revision = plugin.revision  # a downloaded pack stays on the weights it was installed with
-            bundle = resolve_weights(repo_id=repo, revision=revision, cache_dir=cache_dir)
-            runtime = NerRuntime(bundle, providers=providers)
+                repo = repo_id or plugin.default_repo
+                if revision is None and repo == plugin.default_repo:
+                    revision = plugin.revision  # a downloaded pack stays on the weights it was installed with
+                bundle = resolve_weights(repo_id=repo, revision=revision, cache_dir=cache_dir)
+                runtime = NerRuntime(bundle, providers=providers)
             stopwords = plugin.stopwords()  # denylist only matters for NER spans
             span_trims = plugin.span_trims()  # so does token-fused-particle trimming
             ner_precedence = plugin.ner_precedence()  # and context-decided labels (BANK vs ID_NUM)
@@ -146,6 +151,7 @@ class Privyscope:
         cache_dir: Optional[str] = None,
         providers: Optional[Sequence[str]] = None,
         regex_only: bool = False,
+        ner: Any = None,
         stages: Optional[Sequence] = None,
         stage_mode: Optional[str] = None,
     ) -> "AutoPrivyscope":
@@ -159,12 +165,13 @@ class Privyscope:
             cache_dir=cache_dir,
             providers=providers,
             regex_only=regex_only,
+            ner=ner,
             stages=stages,
             stage_mode=stage_mode,
         )
 
     # -- inference ----------------------------------------------------------
-    def _effective_biases(self, operating_point: OperatingPoint) -> List[float]:
+    def _effective_biases(self, operating_point: OperatingPoint) -> list[float]:
         """Learned baseline biases shifted by the operating-point offset (FR-2.5)."""
         offset = resolve_operating_point(
             operating_point if operating_point is not None else self._operating_point
@@ -180,11 +187,12 @@ class Privyscope:
         operating_point: OperatingPoint = None,
     ) -> RedactionResult:
         """Detect and mask PII in a single string (FR-2.2)."""
-        regex_spans: List[Span] = self._regex.find(text)
-        ner_spans: List[Span] = []
+        regex_spans: list[Span] = self._regex.find(text)
+        ner_spans: list[Span] = []
         mismatch = False
         if self._runtime is not None:
-            ner_spans, mismatch = self._runtime.predict(text, self._effective_biases(operating_point))
+            op = operating_point if operating_point is not None else self._operating_point
+            ner_spans, mismatch = call_ner_backend(self._runtime, text, op)
             ner_spans = filter_stopwords(ner_spans, text, self._stopwords)
             ner_spans = trim_trailing(ner_spans, text, self._span_trims)
         regex_spans = apply_ner_precedence(regex_spans, ner_spans, self._ner_precedence)
@@ -199,7 +207,7 @@ class Privyscope:
         entity_types: Optional[Iterable[str]] = None,
         output_mode: str = "typed",
         operating_point: OperatingPoint = None,
-    ) -> List[RedactionResult]:
+    ) -> list[RedactionResult]:
         return [self.redact(t, entity_types, output_mode, operating_point) for t in texts]
 
     @property
@@ -228,6 +236,7 @@ class AutoPrivyscope:
         cache_dir: Optional[str],
         providers: Optional[Sequence[str]],
         regex_only: bool,
+        ner: Any = None,
         stages: Optional[Sequence] = None,
         stage_mode: Optional[str] = None,
     ) -> None:
@@ -245,12 +254,13 @@ class AutoPrivyscope:
             stages=stages,
             stage_mode=stage_mode,
         )
+        self._ner = ner
         self._regex_only = regex_only
         self._engines: Dict[str, Privyscope] = {}
         self._lock = threading.Lock()
 
     @property
-    def available_languages(self) -> List[str]:
+    def available_languages(self) -> list[str]:
         return list(self._available)
 
     def _engine_for(self, lang: str) -> Privyscope:
@@ -263,7 +273,8 @@ class AutoPrivyscope:
         with self._lock:
             engine = self._engines.get(lang)
             if engine is None:
-                engine = Privyscope.from_pretrained(lang=lang, **self._kwargs)
+                lang_ner = self._ner.get(lang) if isinstance(self._ner, Mapping) else self._ner
+                engine = Privyscope.from_pretrained(lang=lang, ner=lang_ner, **self._kwargs)
                 self._engines[lang] = engine
             return engine
 
@@ -300,7 +311,7 @@ class AutoPrivyscope:
         entity_types: Optional[Iterable[str]] = None,
         output_mode: str = "typed",
         operating_point: OperatingPoint = None,
-    ) -> List[RedactionResult]:
+    ) -> list[RedactionResult]:
         return [self.redact(t, entity_types, output_mode, operating_point) for t in texts]
 
     @property

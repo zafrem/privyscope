@@ -16,9 +16,13 @@ from pathlib import Path
 from typing import List, Sequence, Tuple
 
 # privyscope runs torch-free (ONNX Runtime + fast tokenizers). Tell transformers
-# not to probe for a PyTorch/TF backend so it stays silent on import; otherwise
-# it prints "[transformers] PyTorch was not found / Disabling PyTorch ..." noise.
-os.environ.setdefault("USE_TORCH", "0")
+# not to probe for a PyTorch/TF backend when torch isn't installed so it stays
+# silent on import; if torch IS installed (e.g. for HuggingFaceNerBackend), leave
+# USE_TORCH untouched so both runtimes can coexist in the same process.
+import importlib.util as _importlib_util
+
+if _importlib_util.find_spec("torch") is None:
+    os.environ.setdefault("USE_TORCH", "0")
 os.environ.setdefault("USE_TF", "0")
 
 import numpy as np

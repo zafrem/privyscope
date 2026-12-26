@@ -61,6 +61,17 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--output-mode", choices=["typed", "redacted"], default="typed")
     r.add_argument("--entity-types", help="comma-separated subset, e.g. PER,PHONE")
     r.add_argument("--regex-only", action="store_true", help="skip the NER stage (no weights)")
+    r.add_argument(
+        "--ner-model",
+        default=None,
+        help="use an external Hugging Face token-classification model instead of the built-in ONNX pack "
+             "(e.g. Leo97/KoELECTRA-small-v3-modu-ner); requires pip install 'privyscope[hf]'",
+    )
+    r.add_argument(
+        "--ner-label-map",
+        default=None,
+        help="JSON object or path mapping external NER labels to privyscope labels, e.g. '{\"PS\":\"PER\",\"LC\":\"LOC\"}'",
+    )
     r.add_argument("--cache-dir", help="local weight bundle directory (offline)")
     r.add_argument("--revision", help="pin a HF Hub weight revision")
     r.add_argument("--json", action="store_true", help="force JSON output")
@@ -76,6 +87,16 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--eval-mode", choices=["typed", "untyped"], default="typed")
     e.add_argument("--operating-point", default=None)
     e.add_argument("--regex-only", action="store_true")
+    e.add_argument(
+        "--ner-model",
+        default=None,
+        help="use an external Hugging Face token-classification model instead of the built-in ONNX pack",
+    )
+    e.add_argument(
+        "--ner-label-map",
+        default=None,
+        help="JSON object or path mapping external NER labels to privyscope labels",
+    )
     e.add_argument("--cache-dir")
     e.add_argument("--limit", type=int, default=None)
     e.add_argument("--no-stages", action="store_true", help="skip installed refinement stages")

@@ -9,10 +9,7 @@ Built for Chinese, Japanese and Korean (CJK) text first, where words are not sep
 directly to names, and Japanese mixes several scripts. Each language is a separate pack with its own model and rules;
 English is supported as one of the five.
 
-**Version 0.3.1** fixes many missed names and places in text with several sentences: the model now also reads each
-sentence on its own and combines the results. **Upgrade** with `pip install -U privyscope`. It masks more, including
-more ordinary words by mistake, and long text takes longer. Version 0.3.0 added `privyscope install`, which downloads a
-language pack without a separate PyPI package; the pip language packs keep working.
+**Version 0.4.0** adds **pluggable Stage-2 NER backends**: keep the built-in ONNX packs as the zero-config default, or swap Stage 2 for any Hugging Face `token-classification` model (`--ner-model` / `ner="hf:..."`) or custom Python callable while keeping regex rules, checksum verification, particle trimming, and merging intact. Version 0.3.1 fixed many missed names and places in multi-sentence text, and 0.3.0 added `privyscope install`.
 
 This package contains the engine (a two-stage hybrid pipeline: a regex filter plus
 an optional ONNX BIOES/Viterbi NER stage), the `privyscope` console command, and the
@@ -133,6 +130,41 @@ auto = Privyscope.auto()
 auto.redact("John Smith 555-123-4567")    # English engine
 auto.redact("홍길동 010-1234-5678")        # Korean engine
 ```
+
+## Pluggable NER backends (core 0.4.0)
+
+If you want to use a different Hugging Face `token-classification` model (for example a domain-specific or larger NER model) or your own NER engine, pass it to Stage 2 while keeping `privyscope`'s regex rules, checksums, stopwords, particle trimming, span merge, and optional LLM stages:
+
+```bash
+pip install 'privyscope[hf]'
+privyscope redact --lang ko --ner-model Leo97/KoELECTRA-small-v3-modu-ner "김철수가 010-1234-5678로 연락했다"
+privyscope redact --lang en --ner-model Babelscape/wikineural-multilingual-ner "John Smith lives in Seattle, 555-123-4567"
+```
+
+```python
+from privyscope import HuggingFaceNerBackend, Privyscope, Span
+
+# Hugging Face shorthand (supports prefix B-PER and Korean suffix PER-B tags)
+engine = Privyscope.from_pretrained(lang="ko", ner="hf:Leo97/KoELECTRA-small-v3-modu-ner")
+
+# Custom label_map / threshold
+backend = HuggingFaceNerBackend("Babelscape/wikineural-multilingual-ner", min_score=0.5)
+en_engine = Privyscope.from_pretrained(lang="en", ner=backend)
+
+# Any custom callable or object returning Span(label, start, end)
+custom = Privyscope.from_pretrained(lang="ko", ner=lambda text: [Span("PER", 0, 3)])
+```
+
+Natural-sentence benchmark (150 sentences, PER/LOC, Apple Silicon CPU, regex + NER):
+
+| Lang | NER backend | Weight size | 1-sent F1 | 1-sent missed | 5-sent doc F1 | 5-sent missed | Median time |
+|---|---|---|---|---|---|---|---|
+| ko | Built-in ONNX (`privyscope-ko`) | 109 MB | 0.683 | **52 / 260** | **0.685** | **57 / 260** | 5.5 ms |
+| ko | `Leo97/KoELECTRA-small-v3-modu-ner` | 56 MB | **0.708** | 85 / 260 | 0.635 | 109 / 260 | **2.9 ms** |
+| ko | `monologg/koelectra-base-v3-naver-ner` | 449 MB | 0.616 | 91 / 260 | 0.604 | 90 / 260 | 10.3 ms |
+| en | Built-in ONNX (`privyscope-en`) | 65 MB | 0.731 | 44 / 210 | 0.698 | **47 / 210** | **2.0 ms** |
+| en | `dslim/bert-base-NER` | 433 MB | 0.685 | 65 / 210 | 0.648 | 68 / 210 | 10.3 ms |
+| en | `Babelscape/wikineural-multilingual-ner` | 709 MB | **0.816** | **38 / 210** | **0.746** | 55 / 210 | 10.5 ms |
 
 See [`docs/`](../docs) (in the repo) for the CLI reference, offline usage, the
 output schema, fine-tuning, and the **multilingual use-case guide**.
